@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Тапалка</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: #0f1020;
+    --card: #1b1d36;
+    --card2: #24274a;
+    --accent: #ffc83d;
+    --accent2: #ff8a3d;
+    --text: #fff;
+    --muted: #9a9cc0;
+    --good: #4cd964;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  #app { height: 100%; display: flex; flex-direction: column; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+  .top { text-align: center; padding-top: 8px; }
+  .name { color: var(--muted); font-size: 14px; }
+  .score { font-size: 44px; font-weight: 800; display: flex; justify-content: center; align-items: center; gap: 8px; }
+  .score .c { font-size: 36px; }
+  .stats { display: flex; justify-content: center; gap: 16px; color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .stats b { color: var(--text); }
+
+  .tabs { display: flex; gap: 8px; margin: 12px 0; background: var(--card); padding: 4px; border-radius: 14px; }
+  .tab { flex: 1; text-align: center; padding: 10px; border-radius: 10px; font-weight: 600; color: var(--muted); cursor: pointer; }
+  .tab.active { background: var(--card2); color: var(--text); }
+
+  .view { flex: 1; display: none; min-height: 0; }
+  .view.active { display: flex; flex-direction: column; }
+
+  #tapView { align-items: center; justify-content: space-between; }
+  .coinWrap { flex: 1; display: flex; align-items: center; justify-content: center; width: 100%; position: relative; }
+  #coin {
+    width: min(68vw, 300px); aspect-ratio: 1; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff3b0 0%, var(--accent) 35%, var(--accent2) 100%);
+    box-shadow: 0 0 0 10px rgba(255,200,61,.15), 0 0 60px rgba(255,170,61,.45), inset 0 -10px 30px rgba(0,0,0,.25);
+    display: flex; align-items: center; justify-content: center;
+    font-size: min(30vw, 140px); transition: transform .06s; touch-action: manipulation; cursor: pointer;
+  }
+  #coin.press { transform: scale(.93); }
+  #coin.empty { filter: grayscale(.8) brightness(.7); }
+  .float { position: fixed; pointer-events: none; font-weight: 800; font-size: 26px; color: #fff;
+    text-shadow: 0 2px 6px rgba(0,0,0,.5); animation: up .8s ease-out forwards; z-index: 10; }
+  @keyframes up { to { transform: translateY(-90px); opacity: 0; } }
+
+  .energy { width: 100%; padding: 8px 0 4px; }
+  .energy .row { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 6px; font-weight: 600; }
+  .bar { height: 14px; background: var(--card); border-radius: 8px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #3dd6ff, #6a7bff); transition: width .15s; }
+
+  #upgView { overflow-y: auto; gap: 10px; padding-bottom: 8px; }
+  .upg { background: var(--card); border-radius: 16px; padding: 14px; display: flex; align-items: center; gap: 12px; }
+  .upg .ic { font-size: 32px; width: 48px; height: 48px; background: var(--card2); border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none; }
+  .upg .info { flex: 1; min-width: 0; }
+  .upg .t { font-weight: 700; }
+  .upg .d { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .upg button { flex: none; border: 0; border-radius: 12px; padding: 10px 12px; font-weight: 700; font-size: 14px;
+    background: linear-gradient(180deg, var(--accent), var(--accent2)); color: #2a1a00; cursor: pointer; min-width: 92px; }
+  .upg button:disabled { background: var(--card2); color: var(--muted); cursor: default; }
+  .upg button:active:not(:disabled) { transform: scale(.96); }
+  .hint { text-align: center; color: var(--muted); font-size: 12px; margin-top: 4px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top">
+    <div class="name" id="name">Тапалка</div>
+    <div class="score"><span class="c">🪙</span><span id="score">0</span></div>
+    <div class="stats">
+      <span>За тап: <b id="sTap">1</b></span>
+      <span>В секунду: <b id="sAuto">0</b></span>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="tapView">Тапать</div>
+    <div class="tab" data-tab="upgView">Прокачка</div>
+  </div>
+
+  <div class="view active" id="tapView">
+    <div class="coinWrap"><div id="coin">🪙</div></div>
+    <div class="energy">
+      <div class="row"><span>⚡ Энергия</span><span id="eTxt">0 / 0</span></div>
+      <div class="bar"><i id="eBar"></i></div>
+    </div>
+  </div>
+
+  <div class="view" id="upgView"></div>
+</div>
+
+<script>
+(function () {
+  const tg = window.Telegram && Telegram.WebApp;
+  if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor('#0f1020'); tg.setBackgroundColor('#0f1020'); } catch (e) {} }
+  if (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) {
+    document.getElementById('name').textContent = tg.initDataUnsafe.user.first_name;
+  }
+
+  // ---------- Конфиг прокачек ----------
+  const UPGRADES = [
+    { id: 'tap',    icon: '👆', title: 'Мультитап',        desc: l => `+1 монета за тап (сейчас +${1 + l})`,        base: 50,  mult: 1.7 },
+    { id: 'energy', icon: '🔋', title: 'Запас энергии',    desc: l => `+100 к максимуму (сейчас ${500 + 100 * l})`, base: 80,  mult: 1.6 },
+    { id: 'regen',  icon: '⚡', title: 'Скорость зарядки', desc: l => `+1 энергии в секунду (сейчас ${1 + l})`,     base: 120, mult: 1.75 },
+    { id: 'auto',   icon: '🤖', title: 'Автотап',          desc: l => `+1 монета в секунду (сейчас ${l})`,          base: 200, mult: 1.8 }
+  ];
+  const OFFLINE_CAP_SEC = 3 * 3600;
+  const SAVE_KEY = 'tapper_save_v1';
+
+  // ---------- Состояние ----------
+  let S = { coins: 0, energy: 500, last: Date.now(), lv: { tap: 0, energy: 0, regen: 0, auto: 0 } };
+
+  const tapPower  = () => 1 + S.lv.tap;
+  const maxEnergy = () => 500 + 100 * S.lv.energy;
+  const regenSec  = () => 1 + S.lv.regen;
+  const autoSec   = () => S.lv.auto;
+  const cost = u => Math.round(u.base * Math.pow(u.mult, S.lv[u.id]));
+
+  // ---------- Сохранение (Telegram CloudStorage + localStorage) ----------
+  const cloud = tg && tg.CloudStorage && tg.isVersionAtLeast && tg.isVersionAtLeast('6.9') ? tg.CloudStorage : null;
+
+  function saveNow() {
+    S.last = Date.now();
+    const json = JSON.stringify(S);
+    try { localStorage.setItem(SAVE_KEY, json); } catch (e) {}
+    if (cloud) { try { cloud.setItem(SAVE_KEY, json); } catch (e) {} }
+  }
+
+  function load() {
+    return new Promise(resolve => {
+      const fromLocal = () => { try { return localStorage.getItem(SAVE_KEY); } catch (e) { return null; } };
+      if (!cloud) return resolve(fromLocal());
+      let done = false;
+      const t = setTimeout(() => { if (!done) { done = true; resolve(fromLocal()); } }, 1500);
+      cloud.getItem(SAVE_KEY, (err, val) => {
+        if (done) return;
+        done = true; clearTimeout(t);
+        resolve(!err && val ? val : fromLocal());
+      });
+    });
+  }
+
+  function applyOffline() {
+    const dt = Math.min(Math.max((Date.now() - S.last) / 1000, 0), OFFLINE_CAP_SEC);
+    S.energy = Math.min(maxEnergy(), S.energy + regenSec() * dt);
+    S.coins += autoSec() * dt;
+    S.last = Date.now();
+  }
+
+  // ---------- UI ----------
+  const $ = id => document.getElementById(id);
+  const fmt = n => {
+    n = Math.floor(n);
+    if (n >= 1e9) return (n / 1e9).toFixed(2) + 'B';
+    if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+    if (n >= 1e4) return (n / 1e3).toFixed(1) + 'K';
+    return n.toLocaleString('ru-RU');
+  };
+
+  function renderUpgrades() {
+    $('upgView').innerHTML = UPGRADES.map(u => `
+      <div class="upg">
+        <div class="ic">${u.icon}</div>
+        <div class="info">
+          <div class="t">${u.title} · ур. ${S.lv[u.id]}</div>
+          <div class="d">${u.desc(S.lv[u.id])}</div>
+        </div>
+        <button data-id="${u.id}">🪙 ${fmt(cost(u))}</button>
+      </div>`).join('') + '<div class="hint">Автотап и зарядка работают, пока вы вне игры (до 3 часов)</div>';
+    updateButtons();
+  }
+
+  function updateButtons() {
+    document.querySelectorAll('#upgView button').forEach(b => {
+      const u = UPGRADES.find(x => x.id === b.dataset.id);
+      b.disabled = S.coins < cost(u);
+    });
+  }
+
+  function render() {
+    $('score').textContent = fmt(S.coins);
+    $('sTap').textContent = '+' + tapPower();
+    $('sAuto').textContent = autoSec();
+    $('eTxt').textContent = `${Math.floor(S.energy)} / ${maxEnergy()}`;
+    $('eBar').style.width = (S.energy / maxEnergy() * 100) + '%';
+    $('coin').classList.toggle('empty', S.energy < tapPower());
+    updateButtons();
+  }
+
+  // ---------- Тап ----------
+  const coin = $('coin');
+  function tap(x, y) {
+    const p = tapPower();
+    if (S.energy < p) { if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error'); return; }
+    S.energy -= p;
+    S.coins += p;
+    if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
+    const f = document.createElement('div');
+    f.className = 'float';
+    f.textContent = '+' + p;
+    f.style.left = (x - 12) + 'px';
+    f.style.top = (y - 30) + 'px';
+    document.body.appendChild(f);
+    setTimeout(() => f.remove(), 800);
+    render();
+  }
+
+  coin.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    coin.classList.add('press');
+    tap(e.clientX, e.clientY);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev =>
+    coin.addEventListener(ev, () => coin.classList.remove('press')));
+  coin.addEventListener('contextmenu', e => e.preventDefault());
+
+  // ---------- Покупки ----------
+  $('upgView').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const u = UPGRADES.find(x => x.id === b.dataset.id);
+    const c = cost(u);
+    if (S.coins < c) return;
+    S.coins -= c;
+    S.lv[u.id]++;
+    if (u.id === 'energy') S.energy = Math.min(maxEnergy(), S.energy + 100);
+    if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+    renderUpgrades();
+    render();
+    saveNow();
+  });
+
+  // ---------- Вкладки ----------
+  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === t));
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === t.dataset.tab));
+    if (t.dataset.tab === 'upgView') renderUpgrades();
+  }));
+
+  // ---------- Игровой цикл ----------
+  let lastTick = performance.now();
+  function loop(now) {
+    const dt = Math.min((now - lastTick) / 1000, 1);
+    lastTick = now;
+    S.energy = Math.min(maxEnergy(), S.energy + regenSec() * dt);
+    S.coins += autoSec() * dt;
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  setInterval(saveNow, 5000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
+  window.addEventListener('pagehide', saveNow);
+
+  // ---------- Старт ----------
+  load().then(raw => {
+    if (raw) {
+      try {
+        const d = JSON.parse(raw);
+        S = Object.assign(S, d, { lv: Object.assign(S.lv, d.lv || {}) });
+      } catch (e) {}
+    }
+    applyOffline();
+    renderUpgrades();
+    render();
+    requestAnimationFrame(t => { lastTick = t; loop(t); });
+  });
+})();
+</script>
+</body>
+</html>
